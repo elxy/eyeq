@@ -946,8 +946,22 @@ void VideoSource::OpenStream() {
     }
   }
 
-  /* Enable multi-threaded decoding */
+  /* Enable multi-threaded decoding.
+   * Hardware decoders cap the number of in-flight pictures per VAAPI/VDPAU
+   * context; beyond that the driver returns VA_STATUS_ERROR_MAX_NUM_EXCEEDED and
+   * every picture after the limit fails to decode. FFmpeg documents 16 as the
+   * recommended upper bound, which is what its own CLI uses, so clamp the
+   * hardware path only. Software decoding keeps the full thread count.
+   */
   dec_ctx_->thread_count = decode_threads_; // 0 means auto-detect
+  if (hw_device_ctx_) {
+    constexpr int kMaxHwDecodeThreads = 16;
+    if (dec_ctx_->thread_count > kMaxHwDecodeThreads) {
+      SPDLOG_LOGGER_DEBUG(Logger, "Clamping decode threads from {} to {} for hardware decoding", dec_ctx_->thread_count,
+                          kMaxHwDecodeThreads);
+      dec_ctx_->thread_count = kMaxHwDecodeThreads;
+    }
+  }
   dec_ctx_->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
 
   /* Set extra_hw_frames to avoid "Static surface pool size exceeded" errors.
@@ -958,7 +972,7 @@ void VideoSource::OpenStream() {
    *   - a safety margin for the filter graph and display pipeline
    */
   if (hw_device_ctx_) {
-    int thread_count = decode_threads_ > 0 ? decode_threads_ : std::thread::hardware_concurrency();
+    int thread_count = dec_ctx_->thread_count > 0 ? dec_ctx_->thread_count : std::thread::hardware_concurrency();
     int extra = 16 /* max ref frames */ + thread_count + static_cast<int>(max_cached_frames_) + 8 /* safety margin */;
     dec_ctx_->extra_hw_frames = extra;
     SPDLOG_LOGGER_TRACE(Logger, "Setting extra_hw_frames to {} (ref=16, threads={}, cache={}, margin=8)", extra,
@@ -1399,15 +1413,11 @@ void VideoSource::CreateFilterGraph(const AVFrame *frame) {
   if (!filter_graph_.empty()) {
     effective_filter += (effective_filter.empty() ? "" : ",") + filter_graph_;
   }
-  // Software filters need system-memory frames: download hardware frames first
-  if (frame->hw_frames_ctx && !effective_filter.empty()) {
-    AVHWFramesContext *hw_frames = (AVHWFramesContext *)frame->hw_frames_ctx->data;
-    const char *sw_fmt_name = av_get_pix_fmt_name(hw_frames->sw_format);
-    effective_filter = fmt::format("hwdownload,format={},{}", sw_fmt_name, effective_filter);
-    Logger->debug("Auto-inserted hwdownload for hardware frames, effective filter: {}", effective_filter);
-  }
 
-  // Auto-append format=rgb48le when texture format is incompatible with libplacebo
+  // Auto-append format=rgb48le when texture format is incompatible with libplacebo.
+  // This must run before the hwdownload insertion below: a software format filter
+  // cannot consume hardware frames, so the fallback only becomes valid once the
+  // hardware frames are downloaded first.
   if (need_format_fallback_.load()) {
     if (effective_filter.empty()) {
       effective_filter = "format=rgb48le";
@@ -1417,6 +1427,33 @@ void VideoSource::CreateFilterGraph(const AVFrame *frame) {
     format_fallback_applied_ = true;
     need_format_fallback_.store(false);
     Logger->warn("{}: auto-appending format=rgb48le filter to handle incompatible texture format", filename_);
+  }
+
+  // Software filters need system-memory frames: download hardware frames first.
+  //
+  // This is required, not optional, whenever hardware decoding is in use: the
+  // filtered frames are cached in frame_buffer_ and fed to the renderer, so any
+  // frame still resident as a hardware surface keeps that surface checked out.
+  // With 32 cached frames the VAAPI surface pool runs dry, vaBeginPicture()
+  // returns VA_STATUS_ERROR_MAX_NUM_EXCEEDED, and the decoder hands back
+  // surfaces holding stale data, which showed up as corrupted output. Downloading
+  // here returns each surface to the pool immediately and keeps the cache in
+  // system memory, at the cost of one GPU->CPU copy per frame. This mirrors
+  // mpv's hwdec=vaapi-copy. It also runs when the user supplied no filter, since
+  // the cache depth - not the filter - is what exhausts the pool.
+  if (frame->hw_frames_ctx) {
+    AVHWFramesContext *hw_frames = (AVHWFramesContext *)frame->hw_frames_ctx->data;
+    const char *sw_fmt_name = av_get_pix_fmt_name(hw_frames->sw_format);
+    if (filter_graph_.find("hwdownload") != std::string::npos) {
+      // The user filter already downloads; do not add a second one.
+      Logger->debug("{}: user filter already contains hwdownload, not inserting another", filename_);
+    } else if (effective_filter.empty()) {
+      effective_filter = fmt::format("hwdownload,format={}", sw_fmt_name);
+      Logger->debug("Auto-inserted hwdownload for hardware frames, effective filter: {}", effective_filter);
+    } else {
+      effective_filter = fmt::format("hwdownload,format={},{}", sw_fmt_name, effective_filter);
+      Logger->debug("Auto-inserted hwdownload for hardware frames, effective filter: {}", effective_filter);
+    }
   }
 
   int nb_filters = graph->nb_filters;

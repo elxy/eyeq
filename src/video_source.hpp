@@ -77,6 +77,7 @@ public:
   const std::string &FilterGraph() const { return filter_graph_; }
   /**
    * @brief Filter graph actually built: hwdownload, autorotate, user filter and format fallback, in that order.
+   * hwdownload is present whenever hardware decoding is active, including when the user supplied no filter.
    * Empty until the first frame is decoded.
    */
   std::string EffectiveFilter();

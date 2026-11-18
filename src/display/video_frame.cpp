@@ -160,9 +160,12 @@ convert:
     tex_[i] = new_tex[i];
   }
 
+  // Hardware frames (Vulkan, DRM_PRIME, derived VAAPI/CUDA) are wrapped rather than
+  // uploaded, so pl_map_avframe_ex() fills only pl_frame.planes[n].texture and
+  // leaves tex_ empty. Log the plane texture, which is valid on both paths.
   Logger->trace("convert avframe from format {} to pl_frame texture {}",
                 av_get_pix_fmt_name(static_cast<enum AVPixelFormat>(mapped_frame_->format)),
-                tex_[0]->params.format->name);
+                pl_frame_.planes[0].texture->params.format->name);
 }
 
 int VideoFrame::create_hw_frame(AVBufferRef *hw_device_ref, AVFrame *frame) {
