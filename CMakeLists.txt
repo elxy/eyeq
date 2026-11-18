@@ -60,6 +60,18 @@ find_package(Libplacebo REQUIRED)
 find_package(SDL3_ttf REQUIRED)
 find_package(FFmpeg REQUIRED COMPONENTS avcodec avfilter avformat avutil swscale)
 
+# Vulkan headers are required at build time. src/libav_impl.c enables libplacebo's
+# AV_PIX_FMT_VULKAN mapping only when <vulkan/vulkan.h> is available via
+# __has_include, so a missing header silently disables hardware-frame mapping
+# instead of failing. Turn that silent downgrade into a configure error. Only the
+# headers are needed: the loader is loaded at runtime. Package names: Arch/CachyOS
+# vulkan-headers, Debian/Ubuntu libvulkan-dev, Fedora vulkan-loader-devel.
+find_path(EYEQ_VULKAN_INCLUDE_DIR vulkan/vulkan.h)
+if(NOT EYEQ_VULKAN_INCLUDE_DIR)
+  message(FATAL_ERROR "vulkan/vulkan.h not found. Install the Vulkan header package "
+                      "(Arch/CachyOS: vulkan-headers; Debian/Ubuntu: libvulkan-dev; Fedora: vulkan-loader-devel).")
+endif()
+
 # src/output/ is built by its own library targets, defined next to the sources in
 # src/output/CMakeLists.txt. They are production code shared by the player, the
 # tools/ executables and the tests, so they must stay available with the test
