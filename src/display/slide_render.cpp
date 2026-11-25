@@ -54,7 +54,11 @@ void SlideRender::RenderLinear(int width, int height, const std::map<int, struct
   if (state.show_ref) {
     const struct pl_frame *ref = frames.at(state.ref_id.value());
     RenderFrame(render_frame_, render_tex_, width, height, ref, state, state.ref_id.value(), precision);
-    SetResult(render_frame_, render_tex_[0], precision);
+    // Keep the split line while the reference is shown (R key hold or --flicker),
+    // as grid mode does with its grid lines: a line that appears and disappears
+    // draws the eye away during manual A/B flicker comparison.
+    DrawSplitLine(line_frame_, line_tex_, &render_frame_, state.slide.split_pos, precision);
+    SetResult(line_frame_, line_tex_[0], precision);
     return;
   }
 
