@@ -909,8 +909,10 @@ int main(int argc, char **argv) {
                   decoded ? "decoded: " + *decoded : std::string("unchanged"), via);
     // How the renderer reads that frame. Tags it ignores or overrides and the
     // defaults it fills in are applied silently by libplacebo, so they are INFO.
-    Interpretation interpretation = DescribeInterpretation(src->CurrentFrame().get());
-    if (const auto tag = src->MatrixGuessedFrom()) {
+    std::shared_ptr<AVFrame> frame = src->CurrentFrame();
+    Interpretation interpretation = DescribeInterpretation(frame.get());
+    // A mapped Dolby Vision RPU overrides the matrix tag, so the guess is not part of what is rendered.
+    if (const auto tag = src->MatrixGuessedFrom(); tag && !MapsDolbyVisionRpu(frame.get())) {
       const char *name = av_color_space_name(*tag);
       interpretation.text += fmt::format(" [matrix guessed from size, tag '{}']", name ? name : "invalid");
       interpretation.notable = true;

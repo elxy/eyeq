@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 extern "C" {
+#include <libavutil/dovi_meta.h>
 #include <libavutil/error.h>
 #include <libavutil/frame.h>
 }
@@ -52,6 +53,18 @@ public:
  */
 inline std::chrono::milliseconds get_timeout(int timeout_ms) {
   return (timeout_ms < 0) ? std::chrono::seconds(10000) : std::chrono::milliseconds(timeout_ms);
+}
+
+/**
+ * @brief Whether the frame carries a Dolby Vision RPU that libplacebo maps.
+ *
+ * libplacebo only maps RPUs that need no enhancement layer (pl_map_avdovi_metadata), and a mapped RPU overrides
+ * the colorimetry tags: the frame is decoded as Dolby Vision (IPT) and rendered as BT.2020 + PQ. Tags that say
+ * otherwise, including missing ones, do not describe such a frame.
+ */
+inline bool MapsDolbyVisionRpu(const AVFrame *frame) {
+  const AVFrameSideData *side = av_frame_get_side_data(frame, AV_FRAME_DATA_DOVI_METADATA);
+  return side && av_dovi_get_header(reinterpret_cast<const AVDOVIMetadata *>(side->data))->disable_residual_flag;
 }
 
 int save_frame(AVFrame *frame, const std::filesystem::path &filename, std::string_view format);

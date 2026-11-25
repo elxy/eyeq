@@ -307,7 +307,10 @@ std::string VideoSource::EffectiveFilter() {
 bool VideoSource::IsHdr() {
   std::unique_lock<std::mutex> lock(buffer_mutex_);
   const AVFrame *frame = RequireCurrentFrameLocked("IsHdr");
-  return frame->color_trc == AVCOL_TRC_SMPTE2084 || frame->color_trc == AVCOL_TRC_ARIB_STD_B67;
+  // A mapped Dolby Vision RPU is rendered as BT.2020 + PQ whatever the tags say; profile 5 streams usually carry
+  // no transfer/primaries tags at all, so the tags alone would call them SDR.
+  return frame->color_trc == AVCOL_TRC_SMPTE2084 || frame->color_trc == AVCOL_TRC_ARIB_STD_B67 ||
+         MapsDolbyVisionRpu(frame);
 }
 
 std::string VideoSource::OutputFrameString() {

@@ -370,6 +370,16 @@ Interpretation EYEQ::DescribeInterpretation(const AVFrame *frame) {
     desc += text;
     result.notable = true;
   };
+  // A mapped Dolby Vision RPU overrides the tags (BT.2020 + PQ, decoded through
+  // the DV shader path), so report the mapping, not what the tags claim. The
+  // dovi storage is only pointed at by `out`, which does not outlive this
+  // function.
+  const AVFrameSideData *dovi_side = av_frame_get_side_data(frame, AV_FRAME_DATA_DOVI_METADATA);
+  const bool dovi_mapped = MapsDolbyVisionRpu(frame);
+  struct pl_dovi_metadata dovi = {};
+  if (dovi_mapped) {
+    pl_map_avdovi_metadata(&out.color, &out.repr, &dovi, reinterpret_cast<const AVDOVIMetadata *>(dovi_side->data));
+  }
   AVPixelFormat format = static_cast<AVPixelFormat>(frame->format);
   if (frame->hw_frames_ctx) {
     format = reinterpret_cast<const AVHWFramesContext *>(frame->hw_frames_ctx->data)->sw_format;
@@ -389,13 +399,12 @@ Interpretation EYEQ::DescribeInterpretation(const AVFrame *frame) {
     note(" (as DCI-P3, st428)");
     break;
   default: {
-    const AVFrameSideData *dovi = av_frame_get_side_data(frame, AV_FRAME_DATA_DOVI_METADATA);
     desc = fmt::format("YCbCr {}", SystemShort(out.repr.sys));
-    if (dovi && !av_dovi_get_header(reinterpret_cast<const AVDOVIMetadata *>(dovi->data))->disable_residual_flag) {
+    if (dovi_mapped) {
+      note(" (Dolby Vision RPU)");
+    } else if (dovi_side) {
       // pl_map_avframe_ex() only maps RPUs that do not need an enhancement layer
       note(" (Dolby Vision RPU needs an enhancement layer, showing the base layer)");
-    } else if (dovi) {
-      note(" (Dolby Vision RPU)");
     }
     break;
   }

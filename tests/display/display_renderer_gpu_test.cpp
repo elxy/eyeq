@@ -593,6 +593,23 @@ int main() {
       Color r = At(pixels, target.width, target.width * 3 / 4, target.height / 2);
       Check(Close(l, Color{1.0f, 0.0f, 0.0f}, 0.03f), "Slide: left half is the left source, got " + ColorString(l));
       Check(Close(r, Color{0.0f, 0.0f, 1.0f}, 0.03f), "Slide: right half is the right source, got " + ColorString(r));
+
+      // Holding R (or --flicker) shows the reference full-frame; the split line
+      // must stay as a fixation anchor instead of popping away and drawing the
+      // eye during manual A/B flicker comparison.
+      auto ref_state = state;
+      ref_state.ref_id = 1;
+      ref_state.show_ref = true;
+      renderer.Render(target.frame, ref_state);
+      int rw = 0, rh = 0;
+      std::vector<float> ref_linear = DownloadLinearResult(gpu, renderer, rw, rh);
+      Color ref_center = At(ref_linear, rw, rw / 2, rh / 2);
+      Color ref_left = At(ref_linear, rw, rw / 4, rh / 2);
+      Check(Close(ref_center, Color{0.5f, 0.5f, 0.5f}, 0.03f),
+            "Slide show_ref: the split line is still drawn over the reference, got " + ColorString(ref_center));
+      Check(Close(ref_left, Color{0.0f, 0.0f, 1.0f}, 0.03f),
+            "Slide show_ref: the reference fills the canvas, got " + ColorString(ref_left));
+
       Check(DestroyTarget(gpu, target), "slide target texture destroyed");
     }
 
