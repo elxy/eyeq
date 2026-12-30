@@ -6,8 +6,12 @@
 
 // Should keep sync with optional_device_exts inside hwcontext_vulkan.c (n7.1.1)
 extern const std::vector<const char *> optional_device_exts = {
-    /* Misc or required by other extensions */
+/* Misc or required by other extensions */
+#if defined(VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME)
     VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME,
+#else
+    "VK_KHR_portability_subset",
+#endif
     VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME,
     VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME,
     VK_EXT_PHYSICAL_DEVICE_DRM_EXTENSION_NAME,
