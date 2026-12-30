@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   build-macos:
-    name: macOS Universal
+    name: macOS (arm64)
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v7
@@ -27,7 +27,7 @@ jobs:
           cmake -B build-arm64 -S . \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES=arm64
-          cmake --build build-arm64
+          cmake --build build-arm64 --parallel
 
       - name: Smoke test
         run: ./build-arm64/bin/eyeq --help
@@ -98,7 +98,7 @@ jobs:
       - name: Build
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          cmake --build build
+          cmake --build build --parallel
 
       - name: Smoke test
         run: |
@@ -191,7 +191,7 @@ jobs:
         run: cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
-        run: cmake --build build
+        run: cmake --build build --parallel
 
       - name: Smoke test
         run: ./build/bin/eyeq.exe --help

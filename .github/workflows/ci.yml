@@ -7,6 +7,18 @@ on:
     branches: [main]
 
 jobs:
+  format-check:
+    name: Code Format Check
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install clang-format
+        run: brew install clang-format
+
+      - name: Check code formatting
+        run: bash scripts/format.sh --check
+
   build-macos:
     name: macOS (arm64)
     runs-on: macos-14
@@ -23,10 +35,16 @@ jobs:
         run: |
           export PKG_CONFIG_PATH="$(brew --prefix)/lib/pkgconfig"
           export CMAKE_PREFIX_PATH="$(brew --prefix)"
-          cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
+          cmake -B build -S . \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DEYEQ_BUILD_DECKLINK_TESTS=ON \
+            -DEYEQ_BUILD_PLAYER_TESTS=ON
 
       - name: Build
-        run: cmake --build build
+        run: cmake --build build --parallel
+
+      - name: Run CPU tests
+        run: ctest --test-dir build --output-on-failure
 
       - name: Smoke test
         run: ./build/bin/eyeq --help
@@ -84,12 +102,20 @@ jobs:
           cmake -B build -S . \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/usr \
-            -DCMAKE_PREFIX_PATH="$(brew --prefix)"
+            -DCMAKE_PREFIX_PATH="$(brew --prefix)" \
+            -DEYEQ_BUILD_DECKLINK_TESTS=ON \
+            -DEYEQ_BUILD_PLAYER_TESTS=ON
 
       - name: Build
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          cmake --build build
+          cmake --build build --parallel
+
+      - name: Run CPU tests
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          export LD_LIBRARY_PATH="$(brew --prefix)/lib:$LD_LIBRARY_PATH"
+          ctest --test-dir build --output-on-failure
 
       - name: Smoke test
         run: |
@@ -150,10 +176,18 @@ jobs:
             git
 
       - name: Configure
-        run: cmake -B build -S . -G Ninja -DCMAKE_BUILD_TYPE=Release
+        # EYEQ_BUILD_PLAYER_TESTS uses POSIX dlfcn/RTLD_NEXT interposition, so only
+        # the portable DeckLink CPU contract tests are enabled on Windows.
+        run: |
+          cmake -B build -S . -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DEYEQ_BUILD_DECKLINK_TESTS=ON
 
       - name: Build
-        run: cmake --build build
+        run: cmake --build build --parallel
+
+      - name: Run CPU tests
+        run: ctest --test-dir build --output-on-failure
 
       - name: Smoke test
         run: ./build/bin/eyeq.exe --help

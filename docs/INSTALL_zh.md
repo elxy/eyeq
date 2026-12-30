@@ -7,9 +7,9 @@ EyeQ的依赖项：
 - [SDL3](https://www.libsdl.org/)：用于窗口管理、用户交互，SDL3_ttf用于OSD显示
 - [Vulkan](https://www.vulkan.org/)：渲染后端
 - [spdlog](https://github.com/gabime/spdlog)：用于日志
-- [Desktop Video SDK](http://www.blackmagicdesign.com/support/family/capture-and-playback)：通过Blackmagic Design的DeckLink设备接入监视器。
+- [Desktop Video SDK](https://www.blackmagicdesign.com/support/family/capture-and-playback)：可选，用于通过Blackmagic Design的DeckLink设备接入监视器（当前仅支持macOS Apple Silicon）
 
-MacOS和Linux下建议通过Homebrew编译，Windows下建议通过MSYS2编译。
+macOS（Apple Silicon与Intel）和Linux下建议通过Homebrew编译，Windows下建议通过MSYS2编译。
 
 ## Homebrew下编译
 
@@ -53,22 +53,29 @@ cmake -S . -B build
 cmake --build build
 ```
 
-### DeckLink支持
+## DeckLink支持
 
-手动下载Desktop Video SDK，安装到`/path/to/Blackmagic DeckLink SDK 16.0`。
+> **注意：** `EYEQ_ENABLE_DECKLINK=ON`当前仅支持**macOS Apple Silicon (`arm64`)**。
+
+手动下载Blackmagic Desktop Video SDK并解压（例如到`/path/to/Blackmagic DeckLink SDK 16.0`）：
 
 ```sh
-cmake -S . -B build -DEYEQ_ENABLE_DECKLINK=ON \
+cmake -S . -B build-sdk -DEYEQ_ENABLE_DECKLINK=ON \
   -DDECKLINK_SDK_ROOT="/path/to/Blackmagic DeckLink SDK 16.0"
+cmake --build build-sdk
 ```
 
-使用设备/模式查询工具：
+使用只读的设备/模式查询工具：
 
 ```sh
-cmake --build build --target decklink-catalog
+cmake --build build-sdk --target decklink-catalog
 # 列出设备：
 ./build-sdk/bin/decklink-catalog
-# 只读查询某设备的输出模式。选择器必须显式写成index:<n>或id:<persistent-id>
+# 只读查询某设备的输出模式。选择器必须显式写成index:<n>或id:<persistent-id>：
 ./build-sdk/bin/decklink-catalog --device index:0 --connection sdi --pixel-format v210
 ./build-sdk/bin/decklink-catalog --device id:2697367084
 ```
+
+## 运行测试
+
+自动化CPU与离屏GPU测试均为可选开关，默认`OFF`。全部测试开关与用法详见[tests/README_zh.md](../tests/README_zh.md)。

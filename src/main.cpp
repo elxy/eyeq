@@ -132,36 +132,34 @@ static std::string generate_title(const struct EyeQArgs &args, const std::vector
 }
 
 static void parse_args(struct EyeQArgs &args, int argc, char **argv) {
-  CLI::App app{"EyeQ, a video compare tool for subjective quality assessment focused on lossless or near-lossless "
-               "quality range. Supports HDR10 and 10-bit format content display."};
+  CLI::App app{"EyeQ — a multi-video subjective quality comparison tool focused on lossless or near-lossless visual "
+               "assessment. Supports HDR10, Dolby Vision (Profile 5/8), HDR Vivid, image sequences, and DeckLink "
+               "monitoring."};
   argv = app.ensure_utf8(argv);
-  app.usage("Comparing videos:\n"
-            "  eyeq [videos]...\n"
-            "Comparing with reference:\n"
-            "  eyeq [videos]... --ref [reference]");
+  app.usage("Comparing videos (slide mode for 2 videos, fill mode otherwise):\n"
+            "  eyeq <video_a> <video_b> [more_videos...]\n"
+            "Comparing with a reference video:\n"
+            "  eyeq --ref <reference> <video_a> [more_videos...]");
 
   app.footer("CONTROL KEYS:\n"
-             "  - 0-9: Switch to corresponding video\n"
-             "  - R: Switch to the reference video (resumes when key is released)\n"
-             "  - T: Swap the left and right videos (resumes when key is released)\n"
-             "  - Space: Pause/Play\n"
-             "  - →: Forward 1 second\n"
-             "  - ←: Backward 1 second\n"
-             "  - ↓: Forward 5 seconds\n"
-             "  - ↑: Backward 5 seconds\n"
-             "  - ] / Page Down: Forward 60 seconds\n"
-             "  - [ / Page Up: Backward 60 seconds\n"
-             "  - Shift + ] / End: Forward 10000 seconds\n"
-             "  - Shift + [ / Home: Backward 10000 seconds\n"
-             "  - A: Previous frame\n"
-             "  - D: Next frame\n"
-             "  - Ctrl + S: Save current frame of video\n"
+             "  - 0-9: Switch to corresponding video (triggers on key release)\n"
+             "  - R: Show the reference video (hold; releases back on key up)\n"
+             "  - T: Swap the left and right videos (hold; releases back on key up)\n"
+             "  - Space: Pause / Play\n"
+             "  - → / ←: Seek forward / backward 1 second\n"
+             "  - ↓ / ↑: Seek forward / backward 5 seconds\n"
+             "  - ] / Page Down, [ / Page Up: Seek forward / backward 60 seconds\n"
+             "  - Shift + ] / End, Shift + [ / Home: Seek forward / backward 10000 seconds\n"
+             "  - A / D: Step backward / forward 1 frame\n"
+             "  - N + A / D / arrows / ] / [ / F5: Single-video step, seek, or reset offset (hold digit key N)\n"
+             "  - F5: Reset all video offsets (re-align with main video)\n"
+             "  - Ctrl + S: Save current source frame (PNG)\n"
              "  - Ctrl + E: Save rendered frame (DPX)\n"
-             "  - Shift + S: Seek to mouse X position\n"
+             "  - Shift + S: Seek to relative time at cursor X position\n"
              "  - I: Toggle OSD (On-Screen Display)\n"
              "  - Mouse wheel: Zoom video (centered on cursor)\n"
-             "  - Hold middle mouse button and drag: Pan video\n"
-             "  - Z: Reset zoom and position, fit to window\n"
+             "  - Middle mouse drag: Pan video\n"
+             "  - Z: Reset zoom and position (fit to window)\n"
              "  - X: Force refresh\n"
              "  - F: Toggle fullscreen\n"
              "  - Esc: Leave fullscreen (quit when windowed)\n"
@@ -170,73 +168,93 @@ static void parse_args(struct EyeQArgs &args, int argc, char **argv) {
   app.add_flag_function("--version", print_version, "Print the version of this program");
   std::vector<std::string> videos;
   auto option_videos =
-      app.add_option<std::vector<std::string>>("videos", videos, "Video files to display")->expected(1, 10)->required();
-  auto option_ref =
-      app.add_flag("--ref", "Specific reference video")->multi_option_policy(CLI::MultiOptionPolicy::Throw);
-  auto option_main = app.add_flag("--main", "Specific main video")->multi_option_policy(CLI::MultiOptionPolicy::Throw);
+      app.add_option<std::vector<std::string>>("videos", videos, "Video files or image sequences to compare (1-10)")
+          ->expected(1, 10)
+          ->required();
+  auto option_ref = app.add_flag("--ref", "Specify the reference video (press R to view; defaults to main video)")
+                        ->multi_option_policy(CLI::MultiOptionPolicy::Throw)
+                        ->group("Comparison & Display");
+  auto option_main =
+      app.add_flag("--main", "Specify the main video (other videos align to its resolution and color space)")
+          ->multi_option_policy(CLI::MultiOptionPolicy::Throw)
+          ->group("Comparison & Display");
 
-  app.add_option("--filter", args.default_filter, "Default filter applied to videos without per-video filter");
-  app.add_option("--filter-sep", args.filter_sep, "Separator for per-video filter in video path (default: @)");
+  app.add_option("--filter", args.default_filter,
+                 "Default FFmpeg video filter applied to videos without a per-video filter")
+      ->group("Filters & Orientation");
+  app.add_option("--filter-sep", args.filter_sep, "Separator for per-video filter in video path (default: @)")
+      ->group("Filters & Orientation");
   app.add_flag("!--no-autorotate", args.autorotate,
-               "Do not apply the display rotation (display matrix) of the videos; show the decoded orientation");
+               "Do not apply the display rotation (display matrix); show the decoded orientation")
+      ->group("Filters & Orientation");
 
   std::optional<DisplayMode> display_mode;
   std::map<std::string, DisplayMode> dm_map{
       {"fill", DisplayMode::Fill}, {"slide", DisplayMode::Slide}, {"grid", DisplayMode::Grid}};
-  app.add_option("--display-mode", display_mode, "Display mode: slide mode for 2 videos, fill mode otherwise")
+  app.add_option("--display-mode", display_mode,
+                 "Display mode: fill, slide, or grid (default: slide for 2 videos, fill otherwise)")
       ->transform(CLI::CheckedTransformer(dm_map, CLI::ignore_case))
-      ->option_text("{fill,slide,grid}");
+      ->option_text("{fill,slide,grid}")
+      ->group("Comparison & Display");
   app.add_option("--flicker", args.flicker_interval,
-                 "Specific reference flicker interval in seconds, <= 0 means no flicker");
-  app.add_option("--amplify", args.amplify, "Amplifies the artefacts of videos relative to reference")
-      ->needs(option_ref);
+                 "Reference flicker interval in seconds during playback (<= 0 disables flicker)")
+      ->group("Comparison & Display");
+  app.add_option("--amplify", args.amplify,
+                 "Scale pixel differences relative to the reference video (> 1 amplifies, < 1 attenuates)")
+      ->needs(option_ref)
+      ->group("Comparison & Display");
 
-  auto *option_window_size = app.add_option_function<std::string>(
-      "--window-size", [&args](const std::string &s) { parse_size(args.win_w, args.win_h, s); },
-      "Specific the resolution of window size, e.g. 1920x1080. Default is auto selected");
+  auto *option_window_size =
+      app.add_option_function<std::string>(
+             "--window-size", [&args](const std::string &s) { parse_size(args.win_w, args.win_h, s); },
+             "Window resolution, e.g. 1920x1080 (default: auto)")
+          ->group("Comparison & Display");
   app.add_option_function<std::string>(
-      "--grid-size", [&args](const std::string &s) { parse_size(args.grid_w, args.grid_h, s); },
-      "Specific the numbers of columns and rows in grid mode, e.g. 3x1. Default is auto selected");
-  auto *option_full_screen =
-      app.add_flag("--full-screen", args.full_screen, "Start in fullscreen (desktop resolution, no mode switch)");
+         "--grid-size", [&args](const std::string &s) { parse_size(args.grid_w, args.grid_h, s); },
+         "Columns and rows in grid mode, e.g. 2x2 (default: auto)")
+      ->group("Comparison & Display");
+  auto *option_full_screen = app.add_flag("--full-screen", args.full_screen,
+                                          "Start in borderless fullscreen (desktop resolution, no mode switch)")
+                                 ->group("Comparison & Display");
   option_full_screen->excludes(option_window_size);
 
   app.add_option("--reference-white", args.reference_white,
-                 "SDR reference white in nits (default: 203, ITU-R BT.2408). Used as the SDR white when the main "
-                 "video is HDR and as the monitor mapping/wire SDR white when monitoring. A pure SDR desktop is "
-                 "unaffected. Replaces --sdr-white-on-hdr and --monitor-sdr-white")
-      ->check(CLI::PositiveNumber);
+                 "SDR reference white in nits (default: 203, ITU-R BT.2408). Used when placing SDR into HDR output "
+                 "and as the SDR monitor white when monitoring")
+      ->check(CLI::PositiveNumber)
+      ->group("HDR & Color");
   app.add_flag("--hdrvivid-render", args.hdrvivid_render,
-               "Apply HDR Vivid 1.0 dynamic metadata to the common display mapping target on the GPU");
+               "Apply HDR Vivid 1.0 dynamic metadata curve on the GPU (requires --target-display-nits)")
+      ->group("HDR & Color");
   app.add_option("--target-display-nits", args.target_display_spec,
-                 "Mapping target that eyeq maps every source to: a peak in nits (HDR display, PQ output) or "
-                 "'sdr' (SDR display, SDR output). It also is the HDR Vivid curve's target display luminance "
-                 "and the monitor peak when monitoring. There is no default: without it eyeq does not map and "
-                 "the system maps the output to the display (see --tone-mapping)")
-      ->option_text("<nits|sdr>");
+                 "Mapping target: peak luminance in nits (HDR display, PQ output) or 'sdr' (SDR display, SDR output). "
+                 "Also sets the HDR Vivid target luminance and DeckLink monitor peak. No default: without it EyeQ "
+                 "leaves mapping to the system (see --tone-mapping)")
+      ->option_text("<nits|sdr>")
+      ->group("HDR & Color");
   std::map<std::string, ToneMapping> tone_mapping_map{{"system", ToneMapping::System},
                                                       {"clip", ToneMapping::Clip},
                                                       {"clip-rgb", ToneMapping::ClipRgb},
                                                       {"spline", ToneMapping::Spline}};
   app.add_option("--tone-mapping", args.tone_mapping,
-                 "How eyeq maps sources brighter than the mapping target: 'system' (eyeq does not map, the "
-                 "system maps the output; the default without --target-display-nits), 'clip' (clip and "
-                 "keep the hue), 'clip-rgb' (clip every RGB channel) or 'spline' (highlight roll-off; the default "
-                 "with --target-display-nits). A source mapped by its own dynamic-metadata curve "
-                 "(--hdrvivid-render) is not affected")
+                 "How EyeQ maps luminance above the target: 'system' (default without --target-display-nits; system "
+                 "maps output), 'clip' (hue-preserving), 'clip-rgb' (per-channel), or 'spline' (highlight roll-off; "
+                 "default with --target-display-nits). Does not affect --hdrvivid-render")
       ->transform(CLI::CheckedTransformer(tone_mapping_map, CLI::ignore_case))
-      ->option_text("{system,clip,clip-rgb,spline}");
+      ->option_text("{system,clip,clip-rgb,spline}")
+      ->group("HDR & Color");
   app.add_option("--default-mastering-nits", args.default_mastering_nits,
-                 "Mastering display peak in nits for HDR sources that have none (e.g. DPX/JPEG XL whose peak "
-                 "FFmpeg does not read). Sources that carry a mastering peak, MaxCLL and dynamic metadata are "
-                 "left unchanged")
-      ->check(CLI::PositiveNumber);
+                 "Mastering display peak in nits for HDR sources without one (e.g. DPX, JPEG XL). Sources carrying "
+                 "a mastering peak are unaffected")
+      ->check(CLI::PositiveNumber)
+      ->group("HDR & Color");
   std::map<std::string, HighDpiMode> hdpi_map{
       {"auto", HighDpiMode::Auto}, {"yes", HighDpiMode::Yes}, {"no", HighDpiMode::No}};
-  app.add_option("--high-dpi", args.high_dpi_mode, "High DPI mode")
+  app.add_option("--high-dpi", args.high_dpi_mode, "High-DPI mode (default: auto)")
       ->transform(CLI::CheckedTransformer(hdpi_map, CLI::ignore_case))
       ->option_text("{auto,yes,no}")
-      ->default_str("auto");
+      ->default_str("auto")
+      ->group("Comparison & Display");
   std::map<std::string, ScaleMethod> sm_map{
       {"nearest", ScaleMethod::Nearest},        {"bilinear", ScaleMethod::Bilinear},
       {"bicubic", ScaleMethod::Bicubic},        {"lanczos", ScaleMethod::Lanczos},
@@ -246,30 +264,41 @@ static void parse_args(struct EyeQArgs &args, int argc, char **argv) {
   };
   std::string sm_option_text =
       "{nearest,bilinear,bicubic,lanczos,ewa_lanczos,ewa_lanczossharp,mitchell,catmull_rom,spline36,spline64}";
-  app.add_option("--scale-method", args.scale_method, "Scale method for video upscaling and chroma plane interpolation")
+  app.add_option("--scale-method", args.scale_method,
+                 "Picture scaling method for both up- and downscaling (default: nearest)")
       ->transform(CLI::CheckedTransformer(sm_map, CLI::ignore_case))
-      ->option_text(sm_option_text);
-  app.add_option("--plane-scale-method", args.plane_scale_method, "Scale method for chroma planes")
+      ->option_text(sm_option_text)
+      ->group("Scaling, Decoding & Playback");
+  app.add_option("--plane-scale-method", args.plane_scale_method,
+                 "Chroma plane interpolation method (default: lanczos)")
       ->transform(CLI::CheckedTransformer(sm_map, CLI::ignore_case))
-      ->option_text(sm_option_text);
+      ->option_text(sm_option_text)
+      ->group("Scaling, Decoding & Playback");
 
-  app.add_option("--seek-to", args.seek_to, "Seek to seconds before playing");
-  app.add_option("--seek-to-frame", args.seek_to_frame, "Start playing from the Nth frame (0-based)")
-      ->excludes("--seek-to");
+  app.add_option("--seek-to", args.seek_to, "Start playback at the specified time in seconds")
+      ->group("Scaling, Decoding & Playback");
+  app.add_option("--seek-to-frame", args.seek_to_frame, "Start playback from the Nth frame (0-based)")
+      ->excludes("--seek-to")
+      ->group("Scaling, Decoding & Playback");
 
-  app.add_flag("--save-in-source", args.save_in_source, "Use source's directory to save frames");
-  app.add_option("--save-format", args.save_format, "Format of saved frames, default is png");
-  app.add_option("--save-render-format", args.save_render_format, "Format of saved rendered frames, default is dpx");
+  app.add_flag("--save-in-source", args.save_in_source,
+               "Save frames (Ctrl+S / Ctrl+E) to the source video's directory instead of the current directory")
+      ->group("Frame Export");
+  app.add_option("--save-format", args.save_format, "Format of saved source frames (default: png)")
+      ->group("Frame Export");
+  app.add_option("--save-render-format", args.save_render_format, "Format of saved rendered frames (default: dpx)")
+      ->group("Frame Export");
 
   std::map<std::string, LoggingLevel> ll_map{
       {"off", LoggingLevel::NONE},     {"critical", LoggingLevel::FATAL}, {"error", LoggingLevel::ERR},
       {"warning", LoggingLevel::WARN}, {"info", LoggingLevel::INFO},      {"debug", LoggingLevel::DEBUG},
       {"trace", LoggingLevel::TRACE},
   };
-  auto *option_loglevel = app.add_option("--loglevel", args.log_level, "Log level")
+  auto *option_loglevel = app.add_option("--loglevel", args.log_level, "Log level (default: info)")
                               ->transform(CLI::CheckedTransformer(ll_map, CLI::ignore_case))
-                              ->option_text("{off,critical,error,warning,info,debug,trace}");
-  app.add_flag("--debug", "Shorthand for --loglevel debug")->excludes(option_loglevel);
+                              ->option_text("{off,critical,error,warning,info,debug,trace}")
+                              ->group("Logging");
+  app.add_flag("--debug", "Shorthand for --loglevel debug")->excludes(option_loglevel)->group("Logging");
 
   std::map<std::string, HardwareDecoder> hw_map{
       {"none", HardwareDecoder::None},
@@ -281,27 +310,33 @@ static void parse_args(struct EyeQArgs &args, int argc, char **argv) {
       {"d3d11va", HardwareDecoder::D3D11VA},
       {"dxva2", HardwareDecoder::DXVA2},
   };
-  app.add_option("--hardware-decoder", args.hardware_decoder, "Hardware decoder")
+  app.add_option("--hardware-decoder", args.hardware_decoder, "Hardware decoder (default: auto)")
       ->transform(CLI::CheckedTransformer(hw_map, CLI::ignore_case))
-      ->option_text("{none,auto,videotoolbox,vaapi,cuda,d3d12va,d3d11va,dxva2}");
+      ->option_text("{none,auto,videotoolbox,vaapi,cuda,d3d12va,d3d11va,dxva2}")
+      ->group("Scaling, Decoding & Playback");
 
 #ifdef EYEQ_ENABLE_DECKLINK
   app.add_flag("--monitor-status", args.monitor_status,
-               "Print the DeckLink device/mode catalog (read-only) and exit; does not enable monitoring");
+               "Print the read-only DeckLink device/mode catalog and exit; enables nothing")
+      ->group("DeckLink Monitoring");
   app.add_option("--monitor-device", args.monitor_device,
-                 "Enable monitoring on a DeckLink device; the external monitor becomes the comparison target. "
-                 "'auto' picks a playback-capable device, skipping any that is busy; otherwise the selector is "
-                 "explicit: index:<n> or id:<persistent-id>");
+                 "Enable DeckLink monitoring ('auto', index:<n>, or id:<persistent-id>). Requires "
+                 "--target-display-nits")
+      ->group("DeckLink Monitoring");
   app.add_option("--monitor-mode", args.monitor_mode,
-                 "Monitor mode: 'auto' (nearest native mode to the main video, default) or exact integer data "
-                 "WxH@N / WxH@N/D (e.g. 3840x2160@50 or 3840x2160@30000/1001)");
+                 "Monitor mode: 'auto' (nearest native mode to main video, default) or exact WxH@N / WxH@N/D "
+                 "(e.g. 3840x2160@50 or 3840x2160@30000/1001)")
+      ->group("DeckLink Monitoring");
   app.add_option("--monitor-connection", args.monitor_connection,
-                 "Monitor connection: auto (device's active output, default), sdi or hdmi");
+                 "Output connection: auto (device's active output, preferring SDI, default), sdi, or hdmi")
+      ->group("DeckLink Monitoring");
   app.add_option("--monitor-pixel-format", args.monitor_pixel_format,
-                 "Monitor pixel format: v210 or r210 (default: v210)");
+                 "Output pixel format: v210 or r210 (default: v210)")
+      ->group("DeckLink Monitoring");
   app.add_option("--monitor-color", args.monitor_color_target,
-                 "Monitor color target: auto (follows the main video transfer, default), sdr709 "
-                 "(BT.709/BT.1886) or pq2020 (BT.2020/PQ)");
+                 "Color target: auto (follows --target-display-nits, default), sdr709 (BT.709/BT.1886), or "
+                 "pq2020 (BT.2020/PQ)")
+      ->group("DeckLink Monitoring");
 #endif
 
   try {
