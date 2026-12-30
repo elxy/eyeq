@@ -1,5 +1,6 @@
 #include "osd.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <stdexcept>
 
@@ -118,12 +119,19 @@ int OsdManager::GetTextWidth(const std::string &text) const {
   return w;
 }
 
-pl_tex OsdManager::ComposeOverlay(int window_w, int window_h, const std::vector<OsdEntry> &entries, float progress) {
-  // Build cache key: all entries' text + position + progress
+pl_tex OsdManager::ComposeOverlay(int window_w, int window_h, const std::vector<OsdEntry> &entries, float progress,
+                                  const std::vector<OsdHelpRow> &help_rows) {
+  // Build cache key: all entries' text + position + help rows + progress
   std::string cache_key;
   for (const auto &entry : entries) {
     cache_key += entry.text;
     cache_key += std::to_string(entry.x) + "," + std::to_string(entry.y) + ";";
+  }
+  if (!help_rows.empty()) {
+    cache_key += "|H:";
+    for (const auto &row : help_rows) {
+      cache_key += row.key + "=" + row.desc + ";";
+    }
   }
 
   // Check cache: reuse when content and dimensions haven't changed
@@ -199,26 +207,116 @@ pl_tex OsdManager::ComposeOverlay(int window_w, int window_h, const std::vector<
     SDL_DestroySurface(converted);
   }
 
-  // Draw progress bar (bottom)
-  int bar_height = static_cast<int>(kProgressBarHeight * pixel_density_);
-  int bar_y = window_h - bar_height;
-  int progress_x = static_cast<int>(progress * window_w);
-  uint8_t *pixels = static_cast<uint8_t *>(overlay->pixels);
-  for (int row = bar_y; row < window_h; row++) {
-    for (int col = 0; col < window_w; col++) {
-      int offset = row * overlay->pitch + col * 4;
-      if (col <= progress_x) {
-        // Played portion: bright color
-        pixels[offset + 0] = 200; // R
-        pixels[offset + 1] = 200; // G
-        pixels[offset + 2] = 200; // B
-        pixels[offset + 3] = 200; // A
+  // Render centered hotkey help panel when requested
+  if (!help_rows.empty()) {
+    const int line_h = GetTextHeight();
+    const int line_gap = static_cast<int>(4 * pixel_density_);
+    const int col_gap = static_cast<int>(24 * pixel_density_);
+    const int pad_x = static_cast<int>(20 * pixel_density_);
+    const int pad_y = static_cast<int>(14 * pixel_density_);
+    const int border = std::max(1, static_cast<int>(pixel_density_));
+
+    int max_header_w = 0;
+    int max_key_w = 0;
+    int max_desc_w = 0;
+    for (const auto &row : help_rows) {
+      if (row.desc.empty()) {
+        max_header_w = std::max(max_header_w, GetTextWidth(row.key));
       } else {
-        // Unplayed portion: dark color
-        pixels[offset + 0] = 60;  // R
-        pixels[offset + 1] = 60;  // G
-        pixels[offset + 2] = 60;  // B
-        pixels[offset + 3] = 120; // A
+        max_key_w = std::max(max_key_w, GetTextWidth(row.key));
+        max_desc_w = std::max(max_desc_w, GetTextWidth(row.desc));
+      }
+    }
+
+    const int content_w = std::max(max_header_w, max_key_w + col_gap + max_desc_w);
+    const int content_h =
+        static_cast<int>(help_rows.size()) * line_h + std::max(0, static_cast<int>(help_rows.size()) - 1) * line_gap;
+    const int panel_w = std::min(window_w, content_w + pad_x * 2);
+    const int panel_h = std::min(window_h, content_h + pad_y * 2);
+    const int panel_x = std::max(0, (window_w - panel_w) / 2);
+    const int panel_y = std::max(0, (window_h - panel_h) / 2);
+
+    uint8_t *pixels = static_cast<uint8_t *>(overlay->pixels);
+    for (int row = panel_y; row < panel_y + panel_h && row < window_h; row++) {
+      const bool is_y_border = (row < panel_y + border) || (row >= panel_y + panel_h - border);
+      for (int col = panel_x; col < panel_x + panel_w && col < window_w; col++) {
+        const bool is_border = is_y_border || (col < panel_x + border) || (col >= panel_x + panel_w - border);
+        int offset = row * overlay->pitch + col * 4;
+        if (is_border) {
+          pixels[offset + 0] = 110;
+          pixels[offset + 1] = 120;
+          pixels[offset + 2] = 135;
+          pixels[offset + 3] = 220;
+        } else {
+          pixels[offset + 0] = 12;
+          pixels[offset + 1] = 14;
+          pixels[offset + 2] = 18;
+          pixels[offset + 3] = 215;
+        }
+      }
+    }
+
+    SDL_Color header_fg = {255, 255, 255, 255};
+    SDL_Color key_fg = {120, 215, 225, 255};
+    SDL_Color desc_fg = {230, 230, 230, 255};
+
+    auto blit_text = [&](const std::string &text, int x, int y, SDL_Color color) {
+      if (text.empty() || x >= panel_x + panel_w - pad_x || y + line_h > panel_y + panel_h) {
+        return;
+      }
+      SDL_Surface *surf = TTF_RenderText_Blended(font_, text.c_str(), 0, color);
+      if (!surf) {
+        return;
+      }
+      SDL_Surface *converted = SDL_ConvertSurface(surf, SDL_PIXELFORMAT_RGBA32);
+      SDL_DestroySurface(surf);
+      if (!converted) {
+        return;
+      }
+      int max_w = std::max(0, panel_x + panel_w - pad_x - x);
+      SDL_Rect src_rect = {0, 0, std::min(converted->w, max_w), converted->h};
+      SDL_Rect dst_rect = {x, y, src_rect.w, src_rect.h};
+      SDL_BlitSurface(converted, &src_rect, overlay, &dst_rect);
+      SDL_DestroySurface(converted);
+    };
+
+    int cur_y = panel_y + pad_y;
+    for (const auto &row : help_rows) {
+      if (cur_y + line_h > panel_y + panel_h - pad_y + line_gap) {
+        break;
+      }
+      if (row.desc.empty()) {
+        blit_text(row.key, panel_x + pad_x, cur_y, header_fg);
+      } else {
+        blit_text(row.key, panel_x + pad_x, cur_y, key_fg);
+        blit_text(row.desc, panel_x + pad_x + max_key_w + col_gap, cur_y, desc_fg);
+      }
+      cur_y += line_h + line_gap;
+    }
+  }
+
+  // Draw progress bar (bottom) when enabled
+  if (progress >= 0.0f) {
+    int bar_height = static_cast<int>(kProgressBarHeight * pixel_density_);
+    int bar_y = window_h - bar_height;
+    int progress_x = static_cast<int>(progress * window_w);
+    uint8_t *pixels = static_cast<uint8_t *>(overlay->pixels);
+    for (int row = bar_y; row < window_h; row++) {
+      for (int col = 0; col < window_w; col++) {
+        int offset = row * overlay->pitch + col * 4;
+        if (col <= progress_x) {
+          // Played portion: bright color
+          pixels[offset + 0] = 200; // R
+          pixels[offset + 1] = 200; // G
+          pixels[offset + 2] = 200; // B
+          pixels[offset + 3] = 200; // A
+        } else {
+          // Unplayed portion: dark color
+          pixels[offset + 0] = 60;  // R
+          pixels[offset + 1] = 60;  // G
+          pixels[offset + 2] = 60;  // B
+          pixels[offset + 3] = 120; // A
+        }
       }
     }
   }

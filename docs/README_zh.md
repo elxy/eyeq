@@ -11,7 +11,7 @@
 [![License: LGPL v2.1+](https://img.shields.io/badge/License-LGPL%20v2.1%2B-blue.svg)](../LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](#平台支持)
 
-[English](../README.md) · [HDR显示与亮度映射](./HDR_DISPLAY_zh.md) · [源码编译](./INSTALL_zh.md) · [测试说明](../tests/README_zh.md)
+[English](../README.md) · [HDR显示与亮度映射](./HDR_DISPLAY_zh.md) · [源码编译](./INSTALL_zh.md) · [更新日志](../CHANGELOG.md) · [参与贡献](../CONTRIBUTING.md)
 
 </div>
 
@@ -94,11 +94,9 @@ macOS和Linux下推荐通过Homebrew安装；Windows下可直接下载Releases�
 ```sh
 brew tap elxy/eyeq
 brew install eyeq
-# macOS下需要对二进制签名：
-codesign --force --deep --sign - /opt/homebrew/bin/eyeq
-# 或者从源码编译：
-brew install --build-from-source eyeq
 ```
+
+> **提示：** macOS下Homebrew安装脚本会在安装时自动重链接并完成ad-hoc签名。如果升级后仍被系统拦截，可手动执行`codesign --force --deep --sign - "$(brew --prefix)/bin/eyeq"`。
 
 ### 预编译二进制
 
@@ -254,11 +252,12 @@ eyeq --monitor-device auto --target-display-nits 1000 <test_0> <test_1>
 | 按住鼠标中键拖动 | 平移视频 |
 | `Z` | 恢复默认缩放和位置（贴紧窗口） |
 | `I` | 显示或隐藏OSD |
+| `H` / `?` | 显示或隐藏窗口内快捷键帮助 |
 | `F` | 切换全屏 |
 | `X` | 强制刷新（窗口缩放后偶发黑屏时多按几次可恢复） |
 | `Ctrl + S` | 保存视频当前源帧为`<帧序号>.<视频ID>.<文件名>.png` |
 | `Ctrl + E` | 保存渲染后的帧（EyeQ映射后、交给系统前的画面）为`render_<帧序号>.<视频ID>.<文件名>.dpx` |
-| `Esc` | 退出全屏（窗口模式下退出程序） |
+| `Esc` | 关闭帮助 / 退出全屏 / 退出程序 |
 | `Q` | 退出 |
 
 ## 启动参数

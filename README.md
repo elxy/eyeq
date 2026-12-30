@@ -11,7 +11,7 @@
 [![License: LGPL v2.1+](https://img.shields.io/badge/License-LGPL%20v2.1%2B-blue.svg)](./LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](#platform-support)
 
-[中文文档](./docs/README_zh.md) · [HDR Display Guide](./docs/HDR_DISPLAY.md) · [Build from Source](./docs/INSTALL.md) · [Tests](./tests/README.md)
+[中文文档](./docs/README_zh.md) · [HDR Display Guide](./docs/HDR_DISPLAY.md) · [Build from Source](./docs/INSTALL.md) · [Changelog](./CHANGELOG.md) · [Contributing](./CONTRIBUTING.md)
 
 </div>
 
@@ -94,11 +94,9 @@ On macOS and Linux, installing via Homebrew is recommended. On Windows, use the 
 ```sh
 brew tap elxy/eyeq
 brew install eyeq
-# On macOS, sign the installed binary:
-codesign --force --deep --sign - /opt/homebrew/bin/eyeq
-# Or build from source:
-brew install --build-from-source eyeq
 ```
+
+> **Note:** On macOS, the Homebrew formula automatically re-links and ad-hoc signs the binary during installation. If macOS Gatekeeper still blocks execution after upgrading, run `codesign --force --deep --sign - "$(brew --prefix)/bin/eyeq"`.
 
 ### Pre-built Binaries
 
@@ -254,11 +252,12 @@ Hold digit key `N` as a modifier, then press an action key (multiple digit keys 
 | Middle mouse drag | Pan the video |
 | `Z` | Reset zoom and position (fit to window) |
 | `I` | Toggle OSD (On-Screen Display) |
+| `H` / `?` | Toggle on-screen hotkey help |
 | `F` | Toggle fullscreen |
 | `X` | Force refresh (press multiple times if the window goes black after resizing) |
 | `Ctrl + S` | Save source frame as `<frame_number>.<video_id>.<filename>.png` |
 | `Ctrl + E` | Save rendered frame (after EyeQ's mapping) as `render_<frame_number>.<video_id>.<filename>.dpx` |
-| `Esc` | Leave fullscreen (quit when windowed) |
+| `Esc` | Close help / leave fullscreen / quit |
 | `Q` | Quit |
 
 ## Command-Line Options

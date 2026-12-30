@@ -157,12 +157,13 @@ static void parse_args(struct EyeQArgs &args, int argc, char **argv) {
              "  - Ctrl + E: Save rendered frame (DPX)\n"
              "  - Shift + S: Seek to relative time at cursor X position\n"
              "  - I: Toggle OSD (On-Screen Display)\n"
+             "  - H / ?: Toggle on-screen hotkey help\n"
              "  - Mouse wheel: Zoom video (centered on cursor)\n"
              "  - Middle mouse drag: Pan video\n"
              "  - Z: Reset zoom and position (fit to window)\n"
              "  - X: Force refresh\n"
              "  - F: Toggle fullscreen\n"
-             "  - Esc: Leave fullscreen (quit when windowed)\n"
+             "  - Esc: Close help / leave fullscreen / quit\n"
              "  - Q: Quit");
 
   app.add_flag_function("--version", print_version, "Print the version of this program");
@@ -1561,6 +1562,12 @@ int main(int argc, char **argv) {
       goto exit;
     case SDL_EVENT_KEY_UP:
       if (event.key.key == SDLK_ESCAPE) {
+        if (state.show_help) {
+          Logger->debug("esc key released, close hotkey help");
+          state.show_help = false;
+          need_refresh = true;
+          break;
+        }
         // mpv-style: Esc leaves fullscreen first, a second press quits
         if (window.IsFullscreen()) {
           Logger->debug("esc key released, leave fullscreen");
@@ -1672,6 +1679,18 @@ int main(int argc, char **argv) {
         Logger->debug("i key released, toggle OSD");
         state.show_osd = !state.show_osd;
         need_refresh = true;
+        break;
+      case SDLK_H:
+        Logger->debug("h key released, toggle hotkey help");
+        state.show_help = !state.show_help;
+        need_refresh = true;
+        break;
+      case SDLK_SLASH:
+        if (keymod & SDL_KMOD_SHIFT) {
+          Logger->debug("? key released, toggle hotkey help");
+          state.show_help = !state.show_help;
+          need_refresh = true;
+        }
         break;
       case SDLK_S:
         if (keymod & SDL_KMOD_SHIFT) {

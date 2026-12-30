@@ -496,7 +496,7 @@ void FrameRenderer::RenderScene(int width, int height, const DisplayState &state
 
 pl_tex FrameRenderer::ComposeOsdOverlay(int target_w, int target_h, const EncodeRect &preview,
                                         const DisplayState &state) {
-  if (!state.show_osd || !osd_manager_) {
+  if ((!state.show_osd && !state.show_help) || !osd_manager_) {
     return nullptr;
   }
   // The OSD belongs to the desktop preview: position every entry relative to the
@@ -509,79 +509,103 @@ pl_tex FrameRenderer::ComposeOsdOverlay(int target_w, int target_h, const Encode
   const int margin = static_cast<int>(kOsdMargin * pixel_density_);
 
   std::vector<OsdEntry> entries;
-  switch (mode_) {
-  case DisplayMode::Fill: {
-    int id = state.show_ref && state.ref_id.has_value() ? state.ref_id.value() : state.fill.id;
-    auto it = state.osd_infos.find(id);
-    if (it != state.osd_infos.end()) {
-      entries.push_back({it->second.Format(), px + margin, py + margin});
-    }
-  } break;
-  case DisplayMode::Slide: {
-    int left_id = state.show_ref && state.ref_id.has_value() ? state.ref_id.value() : state.slide.left_id;
-    int right_id = state.show_ref && state.ref_id.has_value() ? state.ref_id.value() : state.slide.right_id;
-    auto it_left = state.osd_infos.find(left_id);
-    if (it_left != state.osd_infos.end()) {
-      entries.push_back({it_left->second.Format(), px + margin, py + margin});
-    }
-    auto it_right = state.osd_infos.find(right_id);
-    if (it_right != state.osd_infos.end()) {
-      std::string text = it_right->second.Format();
-      int text_w = osd_manager_->GetTextWidth(text);
-      int x = px + pw - text_w - margin;
-      if (x < px + margin)
-        x = px + margin;
-      entries.push_back({text, x, py + margin});
-    }
-  } break;
-  case DisplayMode::Grid: {
-    float line_width = kLineWidth * pixel_density_;
-    float cell_width = (pw - (state.grid.cols - 1) * line_width) / state.grid.cols;
-    float cell_height = (ph - (state.grid.rows - 1) * line_width) / state.grid.rows;
-    for (int row = 0; row < state.grid.rows; row++) {
-      for (int col = 0; col < state.grid.cols; col++) {
-        int index = row * state.grid.cols + col;
-        if (index >= static_cast<int>(state.ids.size()))
-          continue;
-        int id = state.show_ref && state.ref_id.has_value() ? state.ref_id.value() : state.ids[index];
-        auto it = state.osd_infos.find(id);
-        if (it != state.osd_infos.end()) {
-          int x = px + static_cast<int>(col * (cell_width + line_width) + margin);
-          int y = py + static_cast<int>(row * (cell_height + line_width) + margin);
-          entries.push_back({it->second.Format(), x, y});
+  if (state.show_osd) {
+    switch (mode_) {
+    case DisplayMode::Fill: {
+      int id = state.show_ref && state.ref_id.has_value() ? state.ref_id.value() : state.fill.id;
+      auto it = state.osd_infos.find(id);
+      if (it != state.osd_infos.end()) {
+        entries.push_back({it->second.Format(), px + margin, py + margin});
+      }
+    } break;
+    case DisplayMode::Slide: {
+      int left_id = state.show_ref && state.ref_id.has_value() ? state.ref_id.value() : state.slide.left_id;
+      int right_id = state.show_ref && state.ref_id.has_value() ? state.ref_id.value() : state.slide.right_id;
+      auto it_left = state.osd_infos.find(left_id);
+      if (it_left != state.osd_infos.end()) {
+        entries.push_back({it_left->second.Format(), px + margin, py + margin});
+      }
+      auto it_right = state.osd_infos.find(right_id);
+      if (it_right != state.osd_infos.end()) {
+        std::string text = it_right->second.Format();
+        int text_w = osd_manager_->GetTextWidth(text);
+        int x = px + pw - text_w - margin;
+        if (x < px + margin)
+          x = px + margin;
+        entries.push_back({text, x, py + margin});
+      }
+    } break;
+    case DisplayMode::Grid: {
+      float line_width = kLineWidth * pixel_density_;
+      float cell_width = (pw - (state.grid.cols - 1) * line_width) / state.grid.cols;
+      float cell_height = (ph - (state.grid.rows - 1) * line_width) / state.grid.rows;
+      for (int row = 0; row < state.grid.rows; row++) {
+        for (int col = 0; col < state.grid.cols; col++) {
+          int index = row * state.grid.cols + col;
+          if (index >= static_cast<int>(state.ids.size()))
+            continue;
+          int id = state.show_ref && state.ref_id.has_value() ? state.ref_id.value() : state.ids[index];
+          auto it = state.osd_infos.find(id);
+          if (it != state.osd_infos.end()) {
+            int x = px + static_cast<int>(col * (cell_width + line_width) + margin);
+            int y = py + static_cast<int>(row * (cell_height + line_width) + margin);
+            entries.push_back({it->second.Format(), x, y});
+          }
         }
       }
+    } break;
     }
-  } break;
+
+    // Bottom-right corner: time at mouse position / total duration
+    if (state.mouse_time_s >= 0 && state.total_duration_s > 0) {
+      std::string time_text = format_time(state.mouse_time_s) + " / " + format_time(state.total_duration_s);
+      int text_w = osd_manager_->GetTextWidth(time_text);
+      int text_h = osd_manager_->GetTextHeight();
+      int bar_height = static_cast<int>(kProgressBarHeight * pixel_density_);
+      int x = px + pw - text_w - margin;
+      int y = py + ph - text_h - bar_height - margin;
+      if (x < px + margin)
+        x = px + margin;
+      entries.push_back({time_text, x, y});
+    }
+
+    // Bottom-center: playback FPS
+    {
+      std::string fps_text = fmt::format("Playback FPS: {:.1f} / Main: {:.1f}", state.playback_fps, state.main_fps);
+      int text_w = osd_manager_->GetTextWidth(fps_text);
+      int text_h = osd_manager_->GetTextHeight();
+      int bar_height = static_cast<int>(kProgressBarHeight * pixel_density_);
+      int x = px + (pw - text_w) / 2;
+      int y = py + ph - text_h - bar_height - margin;
+      if (x < px + margin)
+        x = px + margin;
+      entries.push_back({fps_text, x, y});
+    }
   }
 
-  // Bottom-right corner: time at mouse position / total duration
-  if (state.mouse_time_s >= 0 && state.total_duration_s > 0) {
-    std::string time_text = format_time(state.mouse_time_s) + " / " + format_time(state.total_duration_s);
-    int text_w = osd_manager_->GetTextWidth(time_text);
-    int text_h = osd_manager_->GetTextHeight();
-    int bar_height = static_cast<int>(kProgressBarHeight * pixel_density_);
-    int x = px + pw - text_w - margin;
-    int y = py + ph - text_h - bar_height - margin;
-    if (x < px + margin)
-      x = px + margin;
-    entries.push_back({time_text, x, y});
+  std::vector<OsdHelpRow> help_rows;
+  if (state.show_help) {
+    help_rows = {
+        {"EyeQ Controls (press H or Esc to close)", ""},
+        {"0-9", "Switch video (Fill mode)"},
+        {"R (hold)", "Show reference video"},
+        {"T (hold)", "Swap left / right videos (Slide mode)"},
+        {"Space", "Pause / Play"},
+        {"A / D", "Step backward / forward 1 frame"},
+        {"Left / Right", "Seek -1s / +1s  (Up / Down: -5s / +5s)"},
+        {"[ / ]", "Seek -1m / +1m  (Shift: -10000s / +10000s)"},
+        {"N + A/D/Arrows", "Adjust single video N frame offset"},
+        {"F5 / N + F5", "Reset all / single video N offsets"},
+        {"Wheel / Mid-drag", "Zoom (at cursor) / Pan  (Z: reset)"},
+        {"Shift + S", "Seek to relative time at cursor X"},
+        {"Ctrl+S / Ctrl+E", "Save source frame (PNG) / rendered (DPX)"},
+        {"I / H / F / X", "OSD / Help / Fullscreen / Force refresh"},
+        {"Esc / Q", "Close help / Exit fullscreen / Quit"},
+    };
   }
 
-  // Bottom-center: playback FPS
-  {
-    std::string fps_text = fmt::format("Playback FPS: {:.1f} / Main: {:.1f}", state.playback_fps, state.main_fps);
-    int text_w = osd_manager_->GetTextWidth(fps_text);
-    int text_h = osd_manager_->GetTextHeight();
-    int bar_height = static_cast<int>(kProgressBarHeight * pixel_density_);
-    int x = px + (pw - text_w) / 2;
-    int y = py + ph - text_h - bar_height - margin;
-    if (x < px + margin)
-      x = px + margin;
-    entries.push_back({fps_text, x, y});
-  }
-
-  return osd_manager_->ComposeOverlay(target_w, target_h, entries, state.playback_progress);
+  const float progress = state.show_osd ? state.playback_progress : -1.0f;
+  return osd_manager_->ComposeOverlay(target_w, target_h, entries, progress, help_rows);
 }
 
 void FrameRenderer::PresentToTarget(struct pl_frame &target, const DisplayState &state, const EncodeRect &preview) {

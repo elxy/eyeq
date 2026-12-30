@@ -64,6 +64,7 @@ struct DisplayState {
     int cols, rows; // Grid layout
   } grid;
   bool show_osd = false;            // OSD show/hide toggled by I key
+  bool show_help = false;           // Hotkey help overlay toggled by H / ?
   std::map<int, OsdInfo> osd_infos; // OSD info for each video
   float playback_progress = 0.0f;   // Playback progress [0, 1]
   float total_duration_s = 0.0f;    // Main video total duration (seconds)
