@@ -1,0 +1,70 @@
+name: Bug Report
+description: Report a bug, rendering/color mismatch, crash, or platform issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! For HDR / color / decoding issues, pasting the `Video #N rendered as:` startup log makes diagnosis much faster.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What happened vs. what you expected?
+      placeholder: Describe the bug clearly and concisely...
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: EyeQ Version
+      description: Output of `eyeq --version`
+      placeholder: e.g. v0.1.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - macOS (Apple Silicon / arm64)
+        - macOS (Intel / x86_64)
+        - Linux (x86_64)
+        - Windows (x86_64)
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: display
+    attributes:
+      label: Display & GPU (for rendering / HDR issues)
+      description: Display model, OS HDR / macOS reference preset, GPU, or DeckLink device (if applicable)
+      placeholder: e.g. MacBook Pro XDR ("HDR Video (P3-ST 2084)"), or RTX 4080 + Windows 11 HDR
+
+  - type: textarea
+    id: command
+    attributes:
+      label: Exact Command
+      description: The exact `eyeq` command used to reproduce the issue
+      render: shell
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Startup / Debug Logs
+      description: Run with `--debug` and paste the output (especially `Video #N rendered as:` lines)
+      render: text
+
+  - type: textarea
+    id: media
+    attributes:
+      label: Input Media Info (optional)
+      description: Output of `ffprobe` / `mediainfo` (codec, pixel format, transfer/primaries/matrix, HDR metadata)
+      render: text

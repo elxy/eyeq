@@ -9,7 +9,7 @@ on:
 jobs:
   format-check:
     name: Code Format Check
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
 
@@ -21,7 +21,7 @@ jobs:
 
   build-macos:
     name: macOS (arm64)
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
         with:

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: HDR Display & Luminance Mapping Guide
+    url: https://github.com/elxy/eyeq/blob/main/docs/HDR_DISPLAY.md
+    about: Read how EyeQ handles PQ, HLG, Dolby Vision, HDR Vivid, and macOS EDR before filing color-related questions.

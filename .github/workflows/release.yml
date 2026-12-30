@@ -10,7 +10,7 @@ permissions:
 jobs:
   build-macos:
     name: macOS (arm64)
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,7 +33,7 @@ jobs:
         run: ./build-arm64/bin/eyeq --help
 
       # NOTE: Cross-compiling for x86_64 requires x86_64 versions of dependencies.
-      # Homebrew on macos-14 (arm64) only provides arm64 libraries,
+      # Homebrew on macos-15 (arm64) only provides arm64 libraries,
       # so a true Universal Binary would require splitting into two jobs
       # (macos-14 + macos-13) and merging with lipo.
       # For now, only the arm64 build is produced; expand as needed.

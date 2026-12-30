@@ -1,0 +1,27 @@
+name: Feature Request
+description: Suggest a new comparison mode, CLI option, format support, or workflow improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Use Case / Problem
+      description: What subjective quality evaluation or comparison workflow are you trying to solve?
+      placeholder: Describe the workflow and what is currently difficult or missing...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How would you like EyeQ to behave (CLI option, hotkey, display behavior, etc.)?
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional Context (optional)
+      description: References, screenshots, or comparisons with other tools (e.g. mpv, video-compare)
